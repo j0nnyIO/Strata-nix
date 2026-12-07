@@ -92,14 +92,17 @@
         export LD_LIBRARY_PATH=${runtimeLibraries}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
         export STRATA_HIP_ARCH="''${STRATA_HIP_ARCH:-gfx1030}"
         # A writable copy of the checkout under the user's home; setup.sh writes .venv there.
+        # ${self} is the read-only store source, and cp preserves its read-only perms, so the
+        # copy dir must be opened for the owner before cp (an existing dir from a previous run
+        # is read-only and cp cannot write into it), and again after cp (the files cp brings
+        # over are read-only). Any .venv already there is kept (the source tree has none).
         dst="$HOME/.local/share/strata"
         mkdir -p "$dst"
+        chmod -R u+w "$dst"
         cp ${self}/setup.sh "$dst/setup.sh"
         cp -r ${self}/terminal "$dst/terminal"
         cp -r ${self}/tools "$dst/tools"
         cp -r ${self}/engine "$dst/engine"
-        # cp preserves the store source's read-only perms; open them for the owner so uv can
-        # write .venv (and setup.sh can write its run configs and logs) into this copy.
         chmod -R u+w "$dst"
         exec "$dst/setup.sh" "$@"
       '';
