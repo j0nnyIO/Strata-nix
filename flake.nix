@@ -1,0 +1,124 @@
+{
+  description = "Strata: the HIP engine build, and setup.sh exposed as the `strata` bin";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  };
+
+  outputs = { self, nixpkgs }:
+    let
+      system = "x86_64-linux";
+      pkgs = nixpkgs.legacyPackages.${system};
+
+      # The same ROCm root and runtime libraries devenv.nix imports for the build.
+      rocm = pkgs.rocmPackages;
+      rocmRoot = pkgs.symlinkJoin {
+        name = "strata-rocm";
+        paths = [
+          rocm.clr
+          rocm.hip-common
+          rocm.hipcc
+          rocm.llvm.clang
+          rocm.rocm-comgr
+          rocm.rocm-device-libs
+          rocm.rocm-runtime
+          rocm.hipblas-common
+          rocm.hipblas
+          rocm.hipblaslt
+          rocm.rocblas
+          rocm.rocminfo
+        ];
+      };
+      runtimeLibraries = pkgs.lib.makeLibraryPath [
+        rocm.clr
+        rocm.hip-common
+        rocm.rocm-comgr
+        rocm.rocm-device-libs
+        rocm.rocm-runtime
+        pkgs.stdenv.cc.cc.lib
+        rocm.hipblas-common
+        rocm.hipblas
+        rocm.hipblaslt
+        rocm.rocblas
+        pkgs.libdrm
+        pkgs.zlib
+        pkgs.zstd
+        pkgs.libxml2
+        pkgs.ncurses
+        pkgs.libelf
+      ];
+
+      # The engine build: cmake + ninja + the HIP toolchain, target `strata` (src/program/generate.cpp),
+      # same flags as devenv.nix's scripts.build-hip (Release, STRATA_ENABLE_HIP=ON, CUDA off, gfx1030).
+      engine = pkgs.runCommand "strata-engine-hip" {
+        nativeBuildInputs = [ pkgs.cmake pkgs.ninja pkgs.gcc rocm.hipcc rocm.rocminfo ];
+      } ''
+        export ROCM_PATH=${rocmRoot}
+        export HIP_PATH=${rocmRoot}
+        export CMAKE_PREFIX_PATH=${rocmRoot}''${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}
+        export LD_LIBRARY_PATH=${runtimeLibraries}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+        export STRATA_HIP_ARCH="''${STRATA_HIP_ARCH:-gfx1030}"
+
+        cmake -S ${self}/engine -B build \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DSTRATA_ENABLE_HIP=ON \
+          -DSTRATA_ENABLE_CUDA=OFF \
+          -DCMAKE_HIP_COMPILER=${rocmRoot}/llvm/bin/clang++ \
+          -DCMAKE_HIP_COMPILER_ROCM_ROOT=${rocmRoot} \
+          -DCMAKE_PREFIX_PATH=${rocmRoot} \
+          -DCMAKE_HIP_ARCHITECTURES=$STRATA_HIP_ARCH
+
+        cmake --build build --target strata --parallel
+        install -Dm 755 build/strata $out/bin/strata-engine
+      '';
+
+      # `strata` = setup.sh, ready to run: PATH carries uv and python3 (NixOS needs uv, setup.sh
+      # asks for it in environment.systemPackages when it is missing), STRATA_UV=1 forces uv's own
+      # interpreter (Nix's python cannot load pip wheels' libraries), and the ROCm/cmake/ninja
+      # environment is set so `strata --build` can compile the engine here without apt.
+      # setup.sh cds to its own directory, so the whole checkout must sit next to it: the script
+      # runs ${self}/setup.sh "$@" directly.
+      strata = pkgs.writeShellScriptBin "strata" ''
+        export PATH=${pkgs.uv}/bin:${pkgs.python3}/bin:${pkgs.cmake}/bin:${pkgs.ninja}/bin:$PATH
+        export STRATA_UV=1
+        export ROCM_PATH=${rocmRoot}
+        export HIP_PATH=${rocmRoot}
+        export CMAKE_PREFIX_PATH=${rocmRoot}''${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}
+        export LD_LIBRARY_PATH=${runtimeLibraries}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+        export STRATA_HIP_ARCH="''${STRATA_HIP_ARCH:-gfx1030}"
+        exec ${self}/setup.sh "$@"
+      '';
+
+      # The shell devenv.nix already gives: the build items and the ROCm environment.
+      devShell = pkgs.mkShell {
+        packages = [
+          pkgs.cmake
+          pkgs.ninja
+          pkgs.gcc
+          pkgs.git
+          pkgs.pkg-config
+          pkgs.python3
+          pkgs.uv
+          rocm.hipcc
+          rocm.rocminfo
+        ];
+        shellHook = ''
+          export ROCM_PATH=${rocmRoot}
+          export HIP_PATH=${rocmRoot}
+          export CMAKE_PREFIX_PATH=${rocmRoot}''${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}
+          export LD_LIBRARY_PATH=${runtimeLibraries}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+          export STRATA_HIP_ARCH="''${STRATA_HIP_ARCH:-gfx1030}"
+        '';
+      };
+    in
+    {
+      packages.${system} = {
+        default = strata;          # setup.sh as the `strata` bin
+        engine = engine;           # the compiled HIP engine (strata-engine)
+        strata = strata;
+      };
+      devShells.${system} = {
+        default = devShell;
+      };
+    };
+}
