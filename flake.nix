@@ -98,6 +98,9 @@
         cp -r ${self}/terminal "$dst/terminal"
         cp -r ${self}/tools "$dst/tools"
         cp -r ${self}/engine "$dst/engine"
+        # cp preserves the store source's read-only perms; open them for the owner so uv can
+        # write .venv (and setup.sh can write its run configs and logs) into this copy.
+        chmod -R u+w "$dst"
         exec "$dst/setup.sh" "$@"
       '';
 
