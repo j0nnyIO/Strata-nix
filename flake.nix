@@ -76,8 +76,13 @@
       # asks for it in environment.systemPackages when it is missing), STRATA_UV=1 forces uv's own
       # interpreter (Nix's python cannot load pip wheels' libraries), and the ROCm/cmake/ninja
       # environment is set so `strata --build` can compile the engine here without apt.
-      # setup.sh cds to its own directory, so the whole checkout must sit next to it: the script
-      # runs ${self}/setup.sh "$@" directly.
+      # ${self} is the read-only store source copy, and setup.sh writes .venv into its own
+      # directory (cd "$(dirname "$0")" then terminal/.venv), so it cannot run there. The parts
+      # setup.py reads -- setup.sh, terminal/ (setup.py + requirements), tools/ (strata_control)
+      # and engine/ (for --build) -- are copied into a writable directory under the user's home,
+      # fresh each run to match this flake's source; any .venv already there is kept (the source
+      # tree has none, cp leaves it alone), so later runs reuse it. Data/ (the downloaded models)
+      # is not needed: setup.sh downloads them itself.
       strata = pkgs.writeShellScriptBin "strata" ''
         export PATH=${pkgs.uv}/bin:${pkgs.python3}/bin:${pkgs.cmake}/bin:${pkgs.ninja}/bin:$PATH
         export STRATA_UV=1
@@ -86,7 +91,14 @@
         export CMAKE_PREFIX_PATH=${rocmRoot}''${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}
         export LD_LIBRARY_PATH=${runtimeLibraries}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
         export STRATA_HIP_ARCH="''${STRATA_HIP_ARCH:-gfx1030}"
-        exec ${self}/setup.sh "$@"
+        # A writable copy of the checkout under the user's home; setup.sh writes .venv there.
+        dst="$HOME/.local/share/strata"
+        mkdir -p "$dst"
+        cp ${self}/setup.sh "$dst/setup.sh"
+        cp -r ${self}/terminal "$dst/terminal"
+        cp -r ${self}/tools "$dst/tools"
+        cp -r ${self}/engine "$dst/engine"
+        exec "$dst/setup.sh" "$@"
       '';
 
       # The shell devenv.nix already gives: the build items and the ROCm environment.
