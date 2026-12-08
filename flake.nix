@@ -57,7 +57,7 @@
         export HIP_PATH=${rocmRoot}
         export CMAKE_PREFIX_PATH=${rocmRoot}''${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}
         export LD_LIBRARY_PATH=${runtimeLibraries}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-        export STRATA_HIP_ARCH="''${STRATA_HIP_ARCH:-gfx1030}"
+        export STRATA_HIP_ARCH="gfx1030"
 
         cmake -S ${self}/engine -B build \
           -DCMAKE_BUILD_TYPE=Release \
@@ -165,7 +165,7 @@
           export HIP_PATH=${rocmRoot}
           export CMAKE_PREFIX_PATH=${rocmRoot}''${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}
           export LD_LIBRARY_PATH=${runtimeLibraries}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-          export STRATA_HIP_ARCH="''${STRATA_HIP_ARCH:-gfx1030}"
+          export STRATA_HIP_ARCH="gfx1030"
         '';
       };
     in
