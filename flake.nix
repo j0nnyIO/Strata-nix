@@ -72,10 +72,11 @@
         install -Dm 755 build/strata $out/bin/strata-engine
       '';
 
-      # `strata` = setup.sh, ready to run: PATH carries uv and python3 (NixOS needs uv, setup.sh
-      # asks for it in environment.systemPackages when it is missing), STRATA_UV=1 forces uv's own
-      # interpreter (Nix's python cannot load pip wheels' libraries), and the ROCm/cmake/ninja
-      # environment is set so `strata --build` can compile the engine here without apt.
+      # `strata` = setup.sh, ready to run. Takes a config of setup.sh flags as nix options:
+      # family, model, context, vision, mtp, data-dir, etc. The flags are baked into the wrapper
+      # script so `strata` runs with those defaults. The config side can pass them via
+      # `inputs.strata` with a config expression.
+      #
       # ${self} is the read-only store source copy, and setup.sh writes .venv into its own
       # directory (cd "$(dirname "$0")" then terminal/.venv), so it cannot run there. The parts
       # setup.py reads -- setup.sh, terminal/ (setup.py + requirements), tools/ (strata_control)
@@ -83,7 +84,7 @@
       # fresh each run to match this flake's source; any .venv already there is kept (the source
       # tree has none, cp leaves it alone), so later runs reuse it. Data/ (the downloaded models)
       # is not needed: setup.sh downloads them itself.
-      strata = pkgs.writeShellScriptBin "strata" ''
+      strata = flags: pkgs.writeShellScriptBin "strata" ''
         export PATH=${pkgs.uv}/bin:${pkgs.python3}/bin:${pkgs.cmake}/bin:${pkgs.ninja}/bin:$PATH
         export STRATA_UV=1
         export ROCM_PATH=${rocmRoot}
@@ -104,8 +105,11 @@
         cp -r ${self}/tools "$dst/tools"
         cp -r ${self}/engine "$dst/engine"
         chmod -R u+w "$dst"
-        exec "$dst/setup.sh" "$@"
+        exec "$dst/setup.sh" ${flags} "$@"
       '';
+
+      # Default flags: no specific family/model, just the wrapper with no preset flags.
+      defaultStrata = strata { };
 
       # The shell devenv.nix already gives: the build items and the ROCm environment.
       devShell = pkgs.mkShell {
@@ -131,9 +135,9 @@
     in
     {
       packages.${system} = {
-        default = strata;          # setup.sh as the `strata` bin
-        engine = engine;           # the compiled HIP engine (strata-engine)
-        strata = strata;
+        default = defaultStrata;          # setup.sh as the `strata` bin, no preset flags
+        engine = engine;                  # the compiled HIP engine (strata-engine)
+        strata = strata;                  # the function: pass a config of flags
       };
       devShells.${system} = {
         default = devShell;
