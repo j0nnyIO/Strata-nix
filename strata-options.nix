@@ -116,7 +116,7 @@
   config = {
     # Wire the package into systemPackages, called with the config's flags.
     environment.systemPackages = lib.optionals config.programs.strata.enable [
-      inputs.strata.packages.${pkgs.stdenv.hostPlatform.system}.strata {
+      (inputs.strata.packages.${pkgs.stdenv.hostPlatform.system}.strata {
         family = config.programs.strata.family;
         model = config.programs.strata.model;
         context = config.programs.strata.context;
@@ -129,7 +129,7 @@
         backend = config.programs.strata.backend;
         gpu = config.programs.strata.gpu;
         yes = config.programs.strata.yes;
-      }
+      })
     ];
   };
 }
