@@ -27,13 +27,13 @@
       description = "Model variant: Q2_0, IQ2_XS, IQ3_XXS, IQ3_S, IQ1_M, UD-IQ4_XS, UD-Q4_K_XL, UD-Q5_K_XL, UD-Q6_K_XL, Q8_0, ...";
     };
     context = lib.mkOption {
-      type = lib.types.str;
-      default = "32k";
-      description = "Context window: 32k, 64k, 128k, or custom";
+      type = lib.types.int;
+      default = 32768;
+      description = "Context window in tokens (e.g. 32768, 65536, 131072)";
     };
     vision = lib.mkOption {
       type = lib.types.str;
-      default = "off";
+      default = "no";
       description = "Vision: yes, no, none, gpu, cpu";
     };
     mtp = lib.mkOption {
@@ -123,12 +123,12 @@
         vision = config.programs.strata.vision;
         mtp = config.programs.strata.mtp;
         dataDir = config.programs.strata.dataDir;
-        parallel = "--parallel ${toString config.programs.strata.parallel}";
-        port = "--port ${toString config.programs.strata.port}";
-        host = "--host ${config.programs.strata.host}";
-        backend = "--backend ${config.programs.strata.backend}";
-        gpu = "--gpu ${config.programs.strata.gpu}";
-        yes = if config.programs.strata.yes then "--yes" else "";
+        parallel = config.programs.strata.parallel;
+        port = config.programs.strata.port;
+        host = config.programs.strata.host;
+        backend = config.programs.strata.backend;
+        gpu = config.programs.strata.gpu;
+        yes = config.programs.strata.yes;
       }
     ];
   };

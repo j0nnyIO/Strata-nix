@@ -72,10 +72,28 @@
         install -Dm 755 build/strata $out/bin/strata-engine
       '';
 
-      # `strata` = setup.sh, ready to run. Takes a config of setup.sh flags as Nix options:
-      # family, model, context, vision, mtp, data-dir, etc. The flags are baked into the wrapper
-      # script so `strata` runs with those defaults. The config side can pass them via
-      # `inputs.strata` with a config expression using mkOptions.
+      # Translate a config of setup.sh flags (an attrset of values, not flag strings)
+      # into the CLI flags setup.py expects. Empty/null values are dropped.
+      lib = nixpkgs.lib;
+      strataFlags = flags: lib.concatStringsSep " " (lib.filter (s: s != "") [
+        (lib.optionalString ((flags.family or null) != null) "--family ${flags.family or ""}")
+        (lib.optionalString ((flags.model or null) != null) "--model ${flags.model or ""}")
+        (lib.optionalString ((flags.context or null) != null) "--context ${toString (flags.context or 0)}")
+        (lib.optionalString ((flags.vision or null) != null) "--vision ${flags.vision or ""}")
+        (lib.optionalString ((flags.mtp or null) != null) "--mtp ${flags.mtp or ""}")
+        (lib.optionalString ((flags.dataDir or null) != null) "--data-dir ${flags.dataDir or ""}")
+        (lib.optionalString ((flags.parallel or null) != null) "--parallel ${toString (flags.parallel or 0)}")
+        (lib.optionalString ((flags.port or null) != null) "--port ${toString (flags.port or 0)}")
+        (lib.optionalString ((flags.host or null) != null) "--host ${flags.host or ""}")
+        (lib.optionalString ((flags.backend or null) != null) "--backend ${flags.backend or ""}")
+        (lib.optionalString ((flags.gpu or null) != null) "--gpu ${toString (flags.gpu or 0)}")
+        (lib.optionalString (flags.yes or false) "--yes")
+      ]);
+
+      # `strata` = setup.sh, ready to run. Takes a config of setup.sh flag values as an attrset:
+      # family, model, context (int), vision (yes|no|gpu|cpu|none), mtp, dataDir, parallel,
+      # port, host, backend, gpu, yes. The flags are baked into the wrapper
+      # script so `strata` runs with those defaults.
       #
       # ${self} is the read-only store source copy, and setup.sh writes .venv into its own
       # directory (cd "$(dirname "$0")" then terminal/.venv), so it cannot run there. The parts
@@ -105,7 +123,7 @@
         cp -r ${self}/tools "$dst/tools"
         cp -r ${self}/engine "$dst/engine"
         chmod -R u+w "$dst"
-        exec "$dst/setup.sh" ${flags} "$@"
+        exec "$dst/setup.sh" ${strataFlags flags} "$@"
       '';
 
       # Default package: the wrapper already called with the recommended defaults (qwen Q2_0,
@@ -115,16 +133,16 @@
       defaultStrata = strata {
         family = "qwen";
         model = "Q2_0";
-        context = "32k";
-        vision = "off";
+        context = 32768;
+        vision = "no";
         mtp = "auto";
         dataDir = "$HOME/.local/share/strata-data";
-        parallel = "--parallel 1";
-        port = "--port 8080";
-        host = "--host 127.0.0.1";
-        backend = "--backend hip";
-        gpu = "--gpu 0";
-        yes = "--yes";
+        parallel = 1;
+        port = 8080;
+        host = "127.0.0.1";
+        backend = "hip";
+        gpu = 0;
+        yes = true;
       };
 
       # The shell devenv.nix already gives: the build items and the ROCm environment.
