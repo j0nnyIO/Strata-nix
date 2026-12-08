@@ -76,6 +76,11 @@
       default = true;
       description = "Accept the recommended answers automatically";
     };
+    build = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Compile the engine locally (--build) instead of downloading a prebuilt one. Required for the inkling-2-mini / hy4-flash / ling-3.2-air / qwen4-35b-a3b shape engines";
+    };
 
     # Sampling parameters: server config keys, not setup.sh flags. setup.py keeps
     # the "sampling" block (it does not write it); these defaults seed it.
@@ -129,6 +134,7 @@
         backend = config.programs.strata.backend;
         gpu = config.programs.strata.gpu;
         yes = config.programs.strata.yes;
+        build = config.programs.strata.build;
       })
     ];
   };

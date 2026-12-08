@@ -88,6 +88,7 @@
         (lib.optionalString ((flags.backend or null) != null) "--backend ${flags.backend or ""}")
         (lib.optionalString ((flags.gpu or null) != null) "--gpu ${toString (flags.gpu or 0)}")
         (lib.optionalString (flags.yes or false) "--yes")
+        (lib.optionalString (flags.build or false) "--build")
       ]);
 
       # `strata` = setup.sh, ready to run. Takes a config of setup.sh flag values as an attrset:
@@ -143,6 +144,7 @@
         backend = "hip";
         gpu = 0;
         yes = true;
+        build = false;
       };
 
       # The shell devenv.nix already gives: the build items and the ROCm environment.
