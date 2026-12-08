@@ -6,11 +6,16 @@
   ...
 }:
 {
-  # Nix options for the strata setup flags and sampling parameters.
-  # The user sets these in their config, and they're baked into the strata wrapper.
+  # Config knobs for Strata, carried inside the package repo.
+  # The user sets these in programs.strata; the package (inputs.strata) bakes them
+  # into the wrapper. The config side only needs the package reference and the block.
 
-  options.strata = {
-    # Setup.sh flags
+  options.programs.strata = {
+    enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Install the Strata package";
+    };
     family = lib.mkOption {
       type = lib.types.str;
       default = "qwen";
@@ -38,7 +43,7 @@
     };
     dataDir = lib.mkOption {
       type = lib.types.str;
-      default = "/home/${config.consts.username}/.local/share/strata-data";
+      default = "$HOME/.local/share/strata-data";
       description = "Path for model files (~70-120 GB)";
     };
     parallel = lib.mkOption {
@@ -72,7 +77,8 @@
       description = "Accept the recommended answers automatically";
     };
 
-    # Sampling parameters (these go into the server config, not setup.sh flags)
+    # Sampling parameters: server config keys, not setup.sh flags. setup.py keeps
+    # the "sampling" block (it does not write it); these defaults seed it.
     sampling = {
       temperature = lib.mkOption {
         type = lib.types.float;
@@ -108,43 +114,22 @@
   };
 
   config = {
-    # Wire the strata package with the user's setup flags
-    environment.systemPackages = [
-      inputs.strata {
-        family = config.strata.family;
-        model = config.strata.model;
-        context = config.strata.context;
-        vision = config.strata.vision;
-        mtp = config.strata.mtp;
-        dataDir = config.strata.dataDir;
-        parallel = "--parallel ${toString config.strata.parallel}";
-        port = "--port ${toString config.strata.port}";
-        host = "--host ${config.strata.host}";
-        backend = "--backend ${config.strata.backend}";
-        gpu = "--gpu ${config.strata.gpu}";
-        yes = if config.strata.yes then "--yes" else "";
+    # Wire the package into systemPackages, called with the config's flags.
+    environment.systemPackages = lib.optionals config.programs.strata.enable [
+      inputs.strata.packages.${pkgs.stdenv.hostPlatform.system}.strata {
+        family = config.programs.strata.family;
+        model = config.programs.strata.model;
+        context = config.programs.strata.context;
+        vision = config.programs.strata.vision;
+        mtp = config.programs.strata.mtp;
+        dataDir = config.programs.strata.dataDir;
+        parallel = "--parallel ${toString config.programs.strata.parallel}";
+        port = "--port ${toString config.programs.strata.port}";
+        host = "--host ${config.programs.strata.host}";
+        backend = "--backend ${config.programs.strata.backend}";
+        gpu = "--gpu ${config.programs.strata.gpu}";
+        yes = if config.programs.strata.yes then "--yes" else "";
       }
     ];
-    
-    # Write a config file with sampling defaults before setup.sh runs
-    # The config file is at $HOME/.local/share/strata/strata-${config.strata.model}.json
-    # setup.py reads this file via upgrade_config
-    # setup.py keeps the "sampling" block as it is (doesn't initialize it)
-    
-    # Write the config file via a systemd service that runs once
-    # This happens before setup.sh runs, so setup.py reads the config file
-    
-    systemd.slices.strata-config = {
-      enable = true;
-      description = "Write strata config file with sampling defaults";
-      after = "default";
-      wantedBy = "default";
-    };
-    
-    # The config file is written by setup.sh itself via its upgrade_config function
-    # The sampling parameters are managed by runconfig.apply() via the Settings view
-    
-    # Setup.sh writes the config file from $HOME/.local/share/strata
-    # The sampling defaults can be changed later via the web page Settings view
   };
 }

@@ -72,10 +72,10 @@
         install -Dm 755 build/strata $out/bin/strata-engine
       '';
 
-      # `strata` = setup.sh, ready to run. Takes a config of setup.sh flags as nix options:
+      # `strata` = setup.sh, ready to run. Takes a config of setup.sh flags as Nix options:
       # family, model, context, vision, mtp, data-dir, etc. The flags are baked into the wrapper
       # script so `strata` runs with those defaults. The config side can pass them via
-      # `inputs.strata` with a config expression.
+      # `inputs.strata` with a config expression using mkOptions.
       #
       # ${self} is the read-only store source copy, and setup.sh writes .venv into its own
       # directory (cd "$(dirname "$0")" then terminal/.venv), so it cannot run there. The parts
@@ -108,8 +108,24 @@
         exec "$dst/setup.sh" ${flags} "$@"
       '';
 
-      # Default flags: no specific family/model, just the wrapper with no preset flags.
-      defaultStrata = strata { };
+      # Default package: the wrapper already called with the recommended defaults (qwen Q2_0,
+      # 32k, vision off, mtp auto, hip, gpu 0, port 8080, host 127.0.0.1, --yes). Drop this
+      # straight into environment.systemPackages -- no flag strings needed on the config side.
+      # The config knobs (programs.strata) are read by strata-options.nix and re-called here.
+      defaultStrata = strata {
+        family = "qwen";
+        model = "Q2_0";
+        context = "32k";
+        vision = "off";
+        mtp = "auto";
+        dataDir = "$HOME/.local/share/strata-data";
+        parallel = "--parallel 1";
+        port = "--port 8080";
+        host = "--host 127.0.0.1";
+        backend = "--backend hip";
+        gpu = "--gpu 0";
+        yes = "--yes";
+      };
 
       # The shell devenv.nix already gives: the build items and the ROCm environment.
       devShell = pkgs.mkShell {
@@ -135,9 +151,12 @@
     in
     {
       packages.${system} = {
-        default = defaultStrata;          # setup.sh as the `strata` bin, no preset flags
+        default = defaultStrata;          # setup.sh as the `strata` bin, recommended defaults baked in
         engine = engine;                  # the compiled HIP engine (strata-engine)
         strata = strata;                  # the function: pass a config of flags
+      };
+      nixosModules.${system} = {
+        strata-options = ./strata-options.nix;   # the config knobs module (programs.strata)
       };
       devShells.${system} = {
         default = devShell;
