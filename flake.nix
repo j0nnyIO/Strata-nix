@@ -190,7 +190,8 @@
             rm -f "$patch"
             echo "strata: engine args pinned in $cfg"
           fi
-          exec run_setup "$@"
+          # Not "exec": run_setup is a shell function, which exec cannot run.
+          run_setup "$@"
         '';
 
       # Default wrapper configuration.
