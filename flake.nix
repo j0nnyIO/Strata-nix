@@ -110,6 +110,11 @@
           ]
         );
 
+      # Extra engine arguments (flags.extraArgs) are shell-quoted for the wrapper.
+      extraArgsShell =
+        flags:
+        lib.escapeShellArgs (flags.extraArgs or []);
+
       # Emit an architecture override only when gpuarch is set.
       gpuArchEnv =
         flags:
@@ -139,7 +144,53 @@
           cp -r ${self}/tools "$dst/tools"
           cp -r ${self}/engine "$dst/engine"
           chmod -R u+w "$dst"
-          exec "$dst/setup.sh" ${strataFlags flags} "$@"
+
+          run_setup() { "$dst/setup.sh" ${strataFlags flags} "$@"; }
+
+          # Extra engine arguments (flags.extraArgs) are not setup.sh flags: they go
+          # into the run config's "user_args", which Strata applies over its own
+          # generated args at every start and carries over on every setup run
+          # (strata_control/user_args.py). Setup writes the config itself, so with
+          # extra args setup first runs with --no-start (install + write the config),
+          # the list is patched in, and setup runs again to start the server. The run
+          # config is found by the model name inside it, newest-modified as fallback.
+          if [ -n "${extraArgsShell flags}" ]; then
+            run_setup --no-start || exit 1
+            patch=$(mktemp)
+            cat > "$patch" <<'PY'
+          import glob, json, os, sys
+
+          folder, model, *extra = sys.argv[1:]
+          model = model.lower()
+          match = None
+          newest, newest_mtime = None, -1.0
+          for p in glob.glob(os.path.join(folder, "strata-*.json")):
+              try:
+                  with open(p, encoding="utf-8") as f:
+                      text = f.read()
+              except OSError:
+                  continue
+              if model in text.lower() and match is None:
+                  match = p
+              m = os.path.getmtime(p)
+              if m > newest_mtime:
+                  newest, newest_mtime = p, m
+          path = match or newest
+          if not path:
+              sys.exit("strata: no run config under " + folder + " to apply extra args")
+          with open(path, encoding="utf-8") as f:
+              cfg = json.load(f)
+          cfg["user_args"] = extra
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(cfg, f, indent=1, ensure_ascii=False)
+              f.write("\n")
+          print(path)
+          PY
+            cfg=$(python3 "$patch" "''${dst}/terminal" ${lib.escapeShellArg (flags.model or "")} ${extraArgsShell flags}) || exit 1
+            rm -f "$patch"
+            echo "strata: engine args pinned in $cfg"
+          fi
+          exec run_setup "$@"
         '';
 
       # Default wrapper configuration.

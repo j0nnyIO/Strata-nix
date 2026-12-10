@@ -167,6 +167,19 @@
       default = false;
       description = "Compile the engine locally (--build) instead of downloading a prebuilt one. Required for the inkling-2-mini / hy4-flash / ling-3.2-air / qwen4-35b-a3b shape engines";
     };
+    extraArgs = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = ''
+        Extra engine arguments, written into the run config's "user_args" and applied over
+        Strata's own generated args at every start (they survive setup re-runs and rebuilds).
+        These are engine flags, not setup.sh flags — e.g.
+        [ "--expert-cache", "4500" ] pins how many experts stay in VRAM (the number is expert
+        slots, not MiB; "auto" lets Strata pick), or [ "--kv-resident", "16384" ] pins the
+        resident KV window. Values are flat argv entries: a flag and its value as separate
+        list items.
+      '';
+    };
 
     # Sampling parameters: server config keys, not setup.sh flags. setup.py keeps
     # the "sampling" block (it does not write it); these defaults seed it.
@@ -222,6 +235,7 @@
         gpuarch = config.programs.strata.gpuarch;
         yes = config.programs.strata.yes;
         build = config.programs.strata.build;
+        extraArgs = config.programs.strata.extraArgs;
       })
     ];
   };
